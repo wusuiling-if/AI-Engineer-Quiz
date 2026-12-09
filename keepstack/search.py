@@ -11,16 +11,19 @@ drill-down sidebar.
 """
 from __future__ import annotations
 
+import csv
+import io
+import json
 from typing import Optional
 
 from . import ai
 from .db import get_conn
 
 SORTS = {
-    "newest": "a.created_at DESC",
-    "oldest": "a.created_at ASC",
-    "name": "a.title ASC",
-    "largest": "a.size DESC",
+    "newest": "a.created_at DESC, a.id DESC",
+    "oldest": "a.created_at ASC, a.id ASC",
+    "name": "a.title ASC, a.id ASC",
+    "largest": "a.size DESC, a.id DESC",
 }
 
 
@@ -30,62 +33,84 @@ def _fts_query(q: str) -> str:
     return " ".join(f'"{t}"*' for t in terms)
 
 
-def search(
-    *,
-    q: str = "",
-    media_type: Optional[str] = None,
-    tag: Optional[str] = None,
-    collection_id: Optional[int] = None,
-    status: str = "active",
-    sort: str = "newest",
-    mode: str = "keyword",
-    limit: int = 60,
-    offset: int = 0,
-) -> dict:
-    conn = get_conn()
+def _filtered_query(*, q="", media_type=None, tag=None, collection_id=None,
+                    include_tags=(), exclude_tags=(), status="active", sort="newest"):
+    """One parameterized predicate/order for both paged lists and full exports.
 
-    # Semantic mode ranks the candidate pool by embedding similarity.
-    if mode == "semantic" and q.strip():
-        return _semantic_search(q, media_type, status, limit, offset)
-
-    where = ["a.status = ?"]
-    params: list = [status]
-    join = ""
-
+    EXISTS keeps every asset unique and avoids JOIN/WHERE parameter-order bugs.
+    Tags use the same strip/lower normalization as the existing tag editor.
+    """
+    where, params = ["a.status = ?"], [status]
     if q.strip():
-        join += " JOIN asset_fts f ON f.rowid = a.id"
-        where.append("asset_fts MATCH ?")
-        params.append(_fts_query(q))
+        query = _fts_query(q)
+        if query:
+            where.append("a.id IN (SELECT rowid FROM asset_fts WHERE asset_fts MATCH ?)")
+            params.append(query)
+        else:
+            # Nonblank punctuation has no searchable terms; don't send invalid FTS.
+            where.append("0")
     if media_type:
         where.append("a.media_type = ?")
         params.append(media_type)
-    if tag:
-        join += (" JOIN asset_tags at ON at.asset_id = a.id"
-                 " JOIN tags t ON t.id = at.tag_id AND t.name = ?")
-        params.append(tag.lower())
-    if collection_id:
-        join += " JOIN collection_assets ca ON ca.asset_id = a.id AND ca.collection_id = ?"
+    if collection_id is not None:
+        where.append("EXISTS (SELECT 1 FROM collection_assets ca "
+                     "WHERE ca.asset_id = a.id AND ca.collection_id = ?)")
         params.append(collection_id)
+    included = {t.strip().lower() for t in [*(include_tags or ()), tag or ""] if t.strip()}
+    excluded = {t.strip().lower() for t in (exclude_tags or ()) if t.strip()}
+    for names, operator in ((included, "EXISTS"), (excluded, "NOT EXISTS")):
+        for name in sorted(names):
+            where.append(f"{operator} (SELECT 1 FROM asset_tags at "
+                         "JOIN tags t ON t.id = at.tag_id "
+                         "WHERE at.asset_id = a.id AND t.name = ?)")
+            params.append(name)
+    return "FROM assets a WHERE " + " AND ".join(where), params, SORTS[sort]
 
-    where_sql = " AND ".join(where)
-    order = "bm25(asset_fts)" if q.strip() else SORTS.get(sort, SORTS["newest"])
 
-    total = conn.execute(
-        f"SELECT COUNT(*) AS c FROM assets a{join} WHERE {where_sql}", params
-    ).fetchone()["c"]
-
+def search(
+    *, q: str = "", media_type: Optional[str] = None, tag: Optional[str] = None,
+    collection_id: Optional[int] = None, include_tags=(), exclude_tags=(),
+    status: str = "active", sort: str = "newest", mode: str = "keyword",
+    limit: int = 60, offset: int = 0,
+) -> dict:
+    if not 1 <= limit <= 200 or offset < 0:
+        raise ValueError("limit must be 1..200 and offset must be nonnegative")
+    if mode == "semantic" and q.strip():
+        return _semantic_search(q, media_type, status, limit, offset)
+    sql, params, order = _filtered_query(
+        q=q, media_type=media_type, tag=tag, collection_id=collection_id,
+        include_tags=include_tags, exclude_tags=exclude_tags, status=status, sort=sort,
+    )
+    conn = get_conn()
+    total = conn.execute(f"SELECT COUNT(*) AS c {sql}", params).fetchone()["c"]
     rows = conn.execute(
-        f"""SELECT a.* FROM assets a{join} WHERE {where_sql}
-            ORDER BY {order} LIMIT ? OFFSET ?""",
-        [*params, limit, offset],
+        f"SELECT a.* {sql} ORDER BY {order} LIMIT ? OFFSET ?", [*params, limit, offset]
     ).fetchall()
+    return {"total": total, "items": [_card(dict(r)) for r in rows],
+            "facets": _facets(status), "mode": mode}
 
-    return {
-        "total": total,
-        "items": [_card(dict(r)) for r in rows],
-        "facets": _facets(status),
-        "mode": mode,
-    }
+
+CSV_FIELDS = ["uuid", "title", "description", "filename", "media_type", "tags", "created_at"]
+
+
+def export_csv(**filters) -> str:
+    """Export all matches, independent of list pagination; tags are a JSON array."""
+    sql, params, order = _filtered_query(**filters)
+    # Fetch tags in the same SQL statement; no per-asset queries or page limit.
+    rows = get_conn().execute(
+        "SELECT a.*, (SELECT json_group_array(name) FROM "
+        "(SELECT t.name FROM tags t JOIN asset_tags at ON t.id = at.tag_id "
+        "WHERE at.asset_id = a.id ORDER BY t.name)) AS export_tags "
+        f"{sql} ORDER BY {order}", params,
+    )
+    out = io.StringIO(newline="")
+    writer = csv.DictWriter(out, fieldnames=CSV_FIELDS)
+    writer.writeheader()
+    for row in rows:
+        item = {field: row[field] for field in CSV_FIELDS if field != "tags"}
+        item["tags"] = json.dumps(json.loads(row["export_tags"]), ensure_ascii=False)
+        writer.writerow(item)
+    return "\ufeff" + out.getvalue()
 
 
 def _semantic_search(q, media_type, status, limit, offset) -> dict:
