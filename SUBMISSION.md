@@ -5,7 +5,8 @@
 - 公开 Fork：https://github.com/wusuiling-if/AI-Engineer-Quiz
 - 开发分支：`codex/asset-search-export`
 - 起点：`3aa137ccde6f981981582f6f71b81448c72a9dab`，完整保留上游历史。
-- 最终 SHA：在该分支运行 `git rev-parse HEAD`；邮件中提供完整值。上游历史保留，最终提交信息见交付邮件。
+- 已验证代码与测试版本 SHA：`21a0e703f0d5d79e0a3941388659eeca7e069b08`（含下述 P3 回归补强）。
+- 分支最终 SHA：运行 `git rev-parse HEAD`；邮件提供完整值。该文件后续文档提交不改变已验证代码与测试。上游历史保留，最终提交信息见交付邮件。
 
 ## 运行与数据生成
 
@@ -55,7 +56,8 @@ Linux 首次安装浏览器可使用 `playwright install --with-deps chromium`�
 | 环境与方式 | 结果 |
 | --- | --- |
 | macOS、Python 3.12.16，独立干净源码副本，`uv sync --locked --extra dev` | 36 passed、3 skipped，11.51 秒 |
-| macOS、Python 3.12.16、Chrome 158，完整测试集 | 38 passed、2 skipped，10.60 秒 |
+| macOS、Python 3.12.16、Chrome 158，初版完整测试集 | 38 passed、2 skipped，10.60 秒 |
+| 同上，补充无标签导出及 name / largest 排序回归后的完整测试集 | 41 passed、2 skipped，11.74 秒 |
 | GitHub Actions Ubuntu，Python 3.10 / 3.12，及独立 Chromium 浏览器任务 | 三个任务均成功 |
 
 干净环境跳过 Playwright 模块及未安装的 OCR / CLIP；完整本地测试仅跳过 OCR / CLIP。
@@ -64,7 +66,8 @@ CI 证据：[运行 48319674658](https://github.com/wusuiling-if/AI-Engineer-Qui
 对应实现提交 `2420ee1cbd6a66703cd2075c4fd58392d9b60591`；后续提交补充本说明。
 
 覆盖包括：多条件交集、全部包含／任一排除、重复与冲突标签、完整特殊标签名、active 限制、
-同时间跨页稳定性、升降序、越界与非法分页、全量导出顺序与列表一致、中文／逗号／引号／换行、
+同时间跨页稳定性、升降序、name / largest 的同名／同大小跨页排序、无标签上传后导出 `tags=[]`、
+越界与非法分页、全量导出顺序与列表一致、中文／逗号／引号／换行、
 空 CSV 表头、未登录拒绝访问，以及通过真实 HTTP 编辑后 FTS 与标签筛选更新。
 浏览器验证登录、筛选、第二页下载、排序重置、标题／描述／标签修改、旧响应竞态、
 加载失败重试、导出失败提示、零结果下载和 390px 手机布局。
@@ -93,6 +96,7 @@ CI 证据：[运行 48319674658](https://github.com/wusuiling-if/AI-Engineer-Qui
 - CSV 响应在内存构建；未进行百万级数据压测，生产级大导出需要流式临时文件或后台任务。
 - 标签编辑为每行一个完整名称；标签包含换行时需通过 API 使用，页面没有专门的转义输入。
 - CSV 保留原字段内容，没有修改以 `=` 等字符开头的值；不可信数据应在电子表格中按文本导入。
-- 语义搜索入口已隐藏，列表和导出 HTTP API 限定 keyword；内部语义函数保留供上游测试。
+- 上游 API 兼容性收窄：列表和导出限定 `status=active`、`mode=keyword`，其他值返回 422；
+  列表默认每页从 60 改为 24（仍可指定 1–200）。语义搜索入口隐藏，内部语义函数保留供上游测试。
 - 未验证 Safari、Firefox、真实移动设备或线上部署；手机布局是在 Chrome 390px 视口验证。
 - 上游单素材原文件下载链接没有携带 Bearer header，未在本题范围修复；新增 CSV 下载使用鉴权 fetch。
