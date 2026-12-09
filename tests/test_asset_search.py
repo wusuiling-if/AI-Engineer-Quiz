@@ -122,3 +122,46 @@ def test_multiple_exclusions_and_complete_special_tag_name(catalog):
     assert exported(client, query) == []
     for invalid in ({"sort": "bad"}, {"status": "deleted"}, {"mode": "semantic"}, {"collection_id": 0}):
         assert client.get("/api/assets/export.csv", params=invalid).status_code == 422
+
+
+def test_untagged_upload_exports_empty_tag_array(catalog):
+    client, _, _ = catalog
+    upload = client.post("/api/assets", files={
+        "files": ("untaggedregression.txt", b"Synthetic untagged asset", "text/plain")
+    }, data={"run_ai": "false"})
+    assert upload.status_code == 200
+    uuid = upload.json()["created"][0]["uuid"]
+    query = {"q": "untaggedregression", "exclude_tags": ["approved"]}
+    result = client.get("/api/assets", params=query)
+    assert result.status_code == 200
+    assert [a["uuid"] for a in result.json()["items"]] == [uuid]
+    rows = exported(client, query)
+    assert len(rows) == 1 and rows[0]["uuid"] == uuid
+    assert rows[0]["tags"] == "[]"
+    assert exported(client, {**query, "include_tags": ["campaign"]}) == []
+
+
+@pytest.mark.parametrize("sort", ["name", "largest"])
+def test_other_sorts_break_ties_and_match_full_export(catalog, sort):
+    from keepstack import ingest
+
+    client, cid, assets = catalog
+    conn = db.get_conn()
+    for i, asset in enumerate(assets[:37]):
+        asset.update(title=f"Harbor group {i % 4}", size=100 + i % 5)
+        conn.execute("UPDATE assets SET title=?, size=? WHERE id=?",
+                     (asset["title"], asset["size"], asset["id"]))
+        ingest.reindex_fts(asset["id"])
+    conn.commit()
+    key = (lambda a: (a["title"], a["id"])) if sort == "name" else (lambda a: (-a["size"], -a["id"]))
+    expected = [a["uuid"] for a in sorted(assets[:37], key=key)]
+    actual = []
+    for offset in range(0, 37, 12):
+        response = client.get("/api/assets", params=params(cid, sort=sort, limit=12, offset=offset))
+        assert response.status_code == 200
+        assert response.json()["total"] == 37
+        actual.extend(a["uuid"] for a in response.json()["items"])
+    assert actual == expected
+    assert len(set(actual)) == 37
+    rows = exported(client, params(cid, sort=sort, limit=12, offset=24))
+    assert [row["uuid"] for row in rows] == expected
