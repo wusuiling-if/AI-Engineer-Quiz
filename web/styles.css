@@ -226,3 +226,23 @@ button, input, select { font-family: inherit; font-size: inherit; }
   .layout { grid-template-columns: 1fr; }
   .sidebar { display: none; }
 }
+
+/* Search controls stay available when the sidebar is hidden on small screens. */
+.search-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.search-filters label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.search-filters select, .search-filters textarea { width: 100%; background: var(--base-1); color: var(--text); border: 1px solid var(--base-3); border-radius: 6px; padding: 8px; }
+.search-filters textarea { resize: vertical; }
+.filter-summary { overflow-wrap: anywhere; color: var(--muted); font-size: 13px; }
+.pagination { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 24px 0; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.facet-button { display: flex; justify-content: space-between; gap: 8px; width: 100%; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.facet-button.active { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 880px) {
+  .search-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .view-head, .view-controls { flex-wrap: wrap; gap: 12px; }
+}
+@media (max-width: 480px) {
+  .search-filters { grid-template-columns: 1fr; }
+  .pagination { gap: 8px; font-size: 13px; }
+}

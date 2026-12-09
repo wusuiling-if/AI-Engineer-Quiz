@@ -30,11 +30,8 @@
         <strong>Keepstack</strong>
       </div>
       <div class="search-box">
-        <input id="search" placeholder="Search assets, tags, metadata...">
-        <select id="search-mode" title="Search mode">
-          <option value="keyword">Keyword</option>
-          <option value="semantic">Semantic</option>
-        </select>
+        <input id="search" aria-label="Search keywords" placeholder="Search assets, tags, metadata...">
+
       </div>
       <div class="topbar-right">
         <button id="btn-upload" class="btn btn-primary">Upload</button>
@@ -57,11 +54,11 @@
 
         <div id="facets" class="facets">
           <div class="facet-group">
-            <h4>Media type</h4>
+            <h4>Media type (catalog totals)</h4>
             <ul id="facet-media"></ul>
           </div>
           <div class="facet-group">
-            <h4>Top tags</h4>
+            <h4>Include tag (catalog totals)</h4>
             <ul id="facet-tags"></ul>
           </div>
         </div>
@@ -72,8 +69,8 @@
           <div class="view-head">
             <h2 id="result-title">Library</h2>
             <div class="view-controls">
-              <span id="active-filter" class="chip hidden"></span>
-              <select id="sort">
+              <button id="btn-export" class="btn" disabled>Export all matches (CSV)</button>
+              <select id="sort" aria-label="Sort assets">
                 <option value="newest">Newest</option>
                 <option value="oldest">Oldest</option>
                 <option value="name">Name</option>
@@ -81,8 +78,24 @@
               </select>
             </div>
           </div>
-          <div id="grid" class="grid"></div>
-          <div id="empty" class="empty hidden">No assets yet. Click Upload to get started.</div>
+          <div class="search-filters">
+            <label>Collection<select id="filter-collection"><option value="">All collections</option></select></label>
+            <label>Media type<select id="filter-media"><option value="">All media types</option></select></label>
+            <label>Include ALL tags<textarea id="include-tags" rows="2" placeholder="approved&#10;campaign" aria-describedby="tag-help"></textarea></label>
+            <label>Exclude ANY tags<textarea id="exclude-tags" rows="2" placeholder="internal" aria-describedby="tag-help"></textarea></label>
+            <button id="clear-filters" class="btn">Clear filters</button>
+          </div>
+          <p id="tag-help" class="muted">One complete tag name per line. Tag names are case insensitive.</p>
+          <p id="active-filter" class="filter-summary"></p>
+          <p id="search-status" role="status" aria-live="polite"></p>
+          <button id="retry-search" class="btn hidden">Retry search</button>
+          <div id="grid" class="grid" aria-busy="false"></div>
+          <div id="empty" class="empty hidden">No matching assets. Try changing or clearing the filters.</div>
+          <nav class="pagination" aria-label="Search pages">
+            <button id="prev-page" class="btn" disabled>Previous</button>
+            <span id="page-info">0 matches</span>
+            <button id="next-page" class="btn" disabled>Next</button>
+          </nav>
         </div>
 
         <div id="view-collections" class="view hidden">
