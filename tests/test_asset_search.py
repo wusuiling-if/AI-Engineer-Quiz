@@ -109,3 +109,16 @@ def test_mutations_refresh_keyword_tag_filters_and_export(catalog):
     assert client.delete(f"/api/assets/{uuid}/tags/campaign").status_code == 200
     assert exported(client, params(cid, q="beacon")) == []
     assert client.get("/api/assets", params={"q": "campaign", "include_tags": ["freshtag"]}).json()["total"] == 0
+
+
+def test_multiple_exclusions_and_complete_special_tag_name(catalog):
+    client, cid, _ = catalog
+    query = params(cid, include_tags=['中文, "标签"', "campaign"],
+                   exclude_tags=["missing", "internal"])
+    assert client.get("/api/assets", params=query).json()["total"] == 37
+    assert len(exported(client, query)) == 37
+    query["exclude_tags"] = ["missing", '中文, "标签"']
+    assert client.get("/api/assets", params=query).json()["total"] == 0
+    assert exported(client, query) == []
+    for invalid in ({"sort": "bad"}, {"status": "deleted"}, {"mode": "semantic"}, {"collection_id": 0}):
+        assert client.get("/api/assets/export.csv", params=invalid).status_code == 422

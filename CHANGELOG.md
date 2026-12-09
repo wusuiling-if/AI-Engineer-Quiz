@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Combine keyword, collection, all included tags, excluded tags, and media type.
+- Add stable time sorting, validated pagination, matching totals and complete authenticated CSV export.
+- Refresh results after metadata/tag edits and guard the page against stale search responses.
+- Fix JSON requests defaulting to GET, which broke login and tag creation.
+- Add reproducible acceptance data, HTTP tests, and optional browser interaction tests.
+
+
 All notable changes to Keepstack are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and the project aims to follow
 semantic versioning.
