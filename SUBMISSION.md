@@ -5,7 +5,7 @@
 - 公开 Fork：https://github.com/wusuiling-if/AI-Engineer-Quiz
 - 开发分支：`codex/asset-search-export`
 - 起点：`3aa137ccde6f981981582f6f71b81448c72a9dab`，完整保留上游历史。
-- 已验证代码与测试版本 SHA：`21a0e703f0d5d79e0a3941388659eeca7e069b08`（含下述 P3 回归补强）。
+- 已验证代码与测试版本 SHA：`040c8f3eb7049a8a3b5de39db3414b99a3772299`（含一键验收及反向验证）。
 - 分支最终 SHA：运行 `git rev-parse HEAD`；邮件提供完整值。该文件后续文档提交不改变已验证代码与测试。上游历史保留，最终提交信息见交付邮件。
 
 ## 运行与数据生成
@@ -34,6 +34,24 @@ uv run --no-sync python -m keepstack
 应有 37 条结果，页面每页 24 条。切换 Oldest / Newest、翻页，再导出，应下载全部 37 条。
 修改标题、描述或标签后列表会刷新，下一次查询和导出读取最新数据。
 
+## 一键验收（推荐评审入口）
+
+完成克隆后，在仓库根目录运行：
+
+```bash
+uv run --locked python scripts/acceptance.py
+# 可选：保存机器可读结果，失败同样会输出报告
+uv run --locked python scripts/acceptance.py --report /tmp/keepstack-acceptance.json
+```
+
+该命令自动安装锁定的运行依赖，不需要 pytest、浏览器或手工启动应用。
+生成临时数据、启动独立本机 HTTP 服务、登录、执行 51 项检查，再清理服务与数据。
+四种排序均逐页查询并核对完整 CSV；还检查特殊字符、鉴权、非法分页、无标签导出和编辑后更新。
+通过返回 0，失败返回非零；不会使用已有数据目录或继承用户的 AI／管理员配置。
+不覆盖页面交互，页面由下述独立 Playwright 测试验证。
+CI 的 Python 3.10 / 3.12 任务也运行此入口并上传 JSON 结果 artifact。
+新增反向测试故意损坏一次性源码副本中的总数，确认脚本能检出失败并清理。
+
 ## 自动化验证
 
 ```bash
@@ -58,6 +76,8 @@ Linux 首次安装浏览器可使用 `playwright install --with-deps chromium`�
 | macOS、Python 3.12.16，独立干净源码副本，`uv sync --locked --extra dev` | 36 passed、3 skipped，11.51 秒 |
 | macOS、Python 3.12.16、Chrome 158，初版完整测试集 | 38 passed、2 skipped，10.60 秒 |
 | 同上，补充无标签导出及 name / largest 排序回归后的完整测试集 | 41 passed、2 skipped，11.74 秒 |
+| 同上，增加验收脚本隔离／损坏实现反向测试后的完整测试集 | 43 passed、2 skipped，14.59 秒 |
+| 无虚拟环境的独立源码副本，直接运行一键验收命令 | 51 checks 通过，14.254 秒（不含依赖安装） |
 | GitHub Actions Ubuntu，Python 3.10 / 3.12，及独立 Chromium 浏览器任务 | 三个任务均成功 |
 
 干净环境跳过 Playwright 模块及未安装的 OCR / CLIP；完整本地测试仅跳过 OCR / CLIP。
